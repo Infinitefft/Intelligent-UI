@@ -1,0 +1,1 @@
+# A streaming generative UI engine powered by Go and React.
