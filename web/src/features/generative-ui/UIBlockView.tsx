@@ -1,4 +1,5 @@
-﻿import { TodoList } from './components/TodoList/TodoList';
+import { useState } from 'react';
+import { UINodeRenderer } from './UINodeRenderer';
 import type { UIBlock } from './types/ui-block';
 
 interface UIBlockViewProps {
@@ -6,8 +7,18 @@ interface UIBlockViewProps {
 }
 
 export function UIBlockView({ block }: UIBlockViewProps) {
-  switch (block.type) {
-    case 'todoList':
-      return <TodoList block={block} />;
+  // 每个 UI 块有自己的一份状态，正文追加时不会重新初始化。
+  const [state, setState] = useState(block.initialState);
+
+  function handleStateChange(key: string, checked: boolean) {
+    setState((previous) => ({ ...previous, [key]: checked }));
   }
+
+  return (
+    <UINodeRenderer
+      node={block.tree}
+      state={state}
+      onStateChange={handleStateChange}
+    />
+  );
 }

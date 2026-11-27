@@ -1,4 +1,8 @@
-import type { TodoListBlock } from './todo-list';
+import type { UINode } from './ui-node';
 
-// 后续在这里汇总新增的表单、图片轮播等业务块类型。
-export type UIBlock = TodoListBlock;
+export interface UIBlock {
+  id: string;
+  // 每个块独立保存初始状态，组件通过绑定键共享这份状态。
+  initialState: Record<string, boolean>;
+  tree: UINode;
+}
