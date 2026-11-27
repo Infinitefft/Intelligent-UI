@@ -1,6 +1,6 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ChatPage } from './features/chat/ChatPage'
+import { ChatPage } from './pages/chat/ChatPage'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
