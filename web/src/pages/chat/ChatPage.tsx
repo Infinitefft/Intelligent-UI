@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { readChatStream } from '../../features/chat/readChatStream'
 import type { ChatPart } from '../../features/chat/readChatStream'
-import { Card } from '../../features/generative-ui/components/Card/Card';
+import { UIBlockView } from '../../features/generative-ui/UIBlockView';
 import './chat-page.css'
 
 export function ChatPage() {
@@ -65,9 +65,7 @@ export function ChatPage() {
               part.kind === 'text' ? (
                 <p key={`text-${index}`}>{part.text}</p>
               ) : (
-                <Card key={`ui-${part.id}`} label="开发待办">
-                  <p>待办项稍后接入。</p>
-                </Card>
+                <UIBlockView key={`ui-${part.id}`} block={part.block} />
               ),
             )}
           </article>
