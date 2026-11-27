@@ -6,9 +6,9 @@ import (
 )
 
 type Event struct {
-	Name  string         `json:"-"`
-	Text  string         `json:"text,omitempty"`
-	Block *todoListBlock `json:"block,omitempty"`
+	Name  string   `json:"-"`
+	Text  string   `json:"text,omitempty"`
+	Block *uiBlock `json:"block,omitempty"`
 }
 
 func StreamFixed(ctx context.Context, emit func(Event)) {
