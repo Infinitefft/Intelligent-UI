@@ -1,31 +1,13 @@
-import {
-  useState,
-} from 'react';
-
-import type { UIBlock } from './types';
-import { UINodeRenderer } from './UINodeRenderer';
+﻿import { TodoList } from './components/TodoList/TodoList';
+import type { UIBlock } from './types/ui-block';
 
 interface UIBlockViewProps {
   block: UIBlock;
 }
 
-export function UIBlockView({
-  block,
-}: UIBlockViewProps) {
-  const [state, setState] = useState(block.initialState);
-
-  function handleStateChange(key: string, checked: boolean) {
-    setState((pre) => ({
-      ...pre,
-      [key]: checked,
-    }));
+export function UIBlockView({ block }: UIBlockViewProps) {
+  switch (block.type) {
+    case 'todoList':
+      return <TodoList block={block} />;
   }
-
-  return (
-    <UINodeRenderer 
-      node={block.tree}
-      state={state}
-      onStateChange={handleStateChange}
-    />
-  )
 }

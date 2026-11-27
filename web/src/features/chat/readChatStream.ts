@@ -1,4 +1,4 @@
-import type { UIBlock } from '../generative-ui/types';
+import type { UIBlock } from '../generative-ui/types/ui-block';
 
 export type ChatPart =
   | { kind: 'text'; text: string }

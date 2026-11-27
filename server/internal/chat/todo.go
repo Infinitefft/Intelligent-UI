@@ -1,51 +1,28 @@
 package chat
 
-type uiBlock struct {
-	ID string `json:"id"`
-	InitialState map[string]bool `json:"initialState"`
-	Tree uiNode `json:"tree"`
+type todoListItem struct {
+	ID      string `json:"id"`
+	Label   string `json:"label"`
+	Checked bool   `json:"checked"`
 }
 
-type uiNode struct {
-	Type string `json:"type"`
-	Label string `json:"label,omitempty"`
-	Bind string `json:"bind,omitempty"`
-	Max int `json:"max,omitempty"`
-	ValueFrom *uiValue `json:"valueFrom,omitempty"`
-	Children []uiNode `json:"children,omitempty"`
+// 服务端下发清单内容和初始勾选值，浏览器负责勾选和进度计算。
+type todoListBlock struct {
+	ID    string         `json:"id"`
+	Type  string         `json:"type"`
+	Title string         `json:"title"`
+	Items []todoListItem `json:"items"`
 }
 
-type uiValue struct {
-	Fn string `json:"fn"`
-	Args []string `json:"args"`
-}
-
-func fixedTodoBlock() *uiBlock {
-	return &uiBlock{
-		ID: "todo",
-		InitialState: map[string]bool{
-			"plan":   false,
-			"write":  false,
-			"verify": false,
-		},
-		Tree: uiNode{
-			Type:  "card",
-			Label: "开发待办",
-			Children: []uiNode{
-				{Type: "checkbox", Label: "列出任务", Bind: "plan"},
-				{Type: "checkbox", Label: "完成实现", Bind: "write"},
-				{Type: "checkbox", Label: "运行验证", Bind: "verify"},
-				{
-					Type:  "progress",
-					Label: "完成进度",
-					Max:   3,
-					// Args 引用状态键。之后由 React 实现 countChecked，算出 0 到 3。
-					ValueFrom: &uiValue{
-						Fn:   "countChecked",
-						Args: []string{"plan", "write", "verify"},
-					},
-				},
-			},
+func fixedTodoBlock() *todoListBlock {
+	return &todoListBlock{
+		ID:    "todo",
+		Type:  "todoList",
+		Title: "开发待办",
+		Items: []todoListItem{
+			{ID: "plan", Label: "列出任务", Checked: false},
+			{ID: "write", Label: "完成实现", Checked: false},
+			{ID: "verify", Label: "运行验证", Checked: false},
 		},
 	}
 }
