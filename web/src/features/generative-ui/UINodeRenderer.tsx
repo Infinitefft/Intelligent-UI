@@ -1,6 +1,7 @@
 import { Card } from './components/Card/Card';
 import { Checkbox } from './components/Checkbox/Checkbox';
 import { Progress } from './components/Progress/Progress';
+import { Slider } from './components/Slider/Slider';
 import { NumberDisplay } from './components/Number/Number';
 import { evaluateExpression } from './utils/evaluateExpression';
 import type { UIState } from './types/ui-block';
@@ -39,7 +40,7 @@ export function UINodeRenderer({ node, state, onStateChange }: UINodeRendererPro
       );
 
     case 'progress': {
-      // 当前唯一允许的表达式为 countChecked，从共享状态统计完成数。
+      // 进度条使用 countChecked，统计所引用状态中值为 true 的项数。
       const completed = node.valueFrom.args.filter((key) => state[key] === true).length;
       return <Progress label={node.label} value={completed} max={node.max} />;
     }
@@ -48,6 +49,19 @@ export function UINodeRenderer({ node, state, onStateChange }: UINodeRendererPro
       const value = evaluateExpression(node.valueFrom, state);
 
       return <NumberDisplay label={node.label} value={value} />;
+    }
+
+    case 'slider': {
+      return (
+        <Slider 
+          label={node.label}
+          min={node.min}
+          max={node.max}
+          step={node.step}
+          value={state[node.bind] as number}
+          onValueChange={(value) => onStateChange(node.bind, value)}
+        />
+      );
     }
   }
 }
