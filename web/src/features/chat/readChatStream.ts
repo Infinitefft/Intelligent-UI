@@ -53,6 +53,15 @@ export async function readChatStream(
         // 回答结束后正常返回，避免落到下面的“提前结束”错误。
         if (event === 'done') return
 
+        if (event === 'error') {
+          const payload = JSON.parse(dataLines.join('\n')) as {
+            message: string;
+          };
+
+          // 进入 ChatPage 的 catch，显示错误，finally 恢复发送按钮。
+          throw new Error(payload.message);
+        }
+
         if (event === 'text.delta') {
           const payload = JSON.parse(dataLines.join('\n')) as { text: string }
           onPart({ kind: 'text', text: payload.text })
