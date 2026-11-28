@@ -27,7 +27,10 @@ export function buildApp(config: ModelConfig) {
 
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(new Error('模型请求超时')), config.timeoutMs);
-    const onClose = () => controller.abort();
+    const onClose = () => {
+      console.info(`[${request.id}] 下游连接断开，取消对应的模型请求`);
+      controller.abort();
+    };
     // 响应关闭意味着本次下游流已结束，取消只影响这一次模型请求。
     reply.raw.on('close', onClose);
 

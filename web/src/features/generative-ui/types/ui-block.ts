@@ -1,8 +1,10 @@
 import type { UINode } from './ui-node';
 
+export type UIState = Record<string, boolean | number>;
+
 export interface UIBlock {
   id: string;
   // 每个块独立保存初始状态，组件通过绑定键共享这份状态。
-  initialState: Record<string, boolean>;
+  initialState: UIState;
   tree: UINode;
 }
