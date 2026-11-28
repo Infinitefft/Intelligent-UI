@@ -20,11 +20,47 @@ export interface ProgressNode {
   valueFrom: { fn: 'countChecked'; args: string[] };
 }
 
-export type UINode = CardNode | CheckboxNode | ProgressNode;
+export interface SliderNode {
+  id: string;
+  type: 'slider';
+  label: string;
+  min: number;
+  max: number;
+  step: number;
+  bind: string;
+}
+
+export interface NumberNode {
+  id: string;
+  type: 'number';
+  label: string;
+  valueFrom: MathExpression;
+}
+
+export interface ConstantExpression {
+  type: 'constant';
+  value: number;
+}
+
+export interface VariableExpression {
+  type: 'variable';
+  key: string;
+}
+
+export interface OperatorExpression {
+  type: 'operator';
+  operator: '+' | '-' | '*' | '/';
+  left: MathExpression;
+  right: MathExpression;
+}
+
+export type MathExpression = ConstantExpression | VariableExpression | OperatorExpression;
+export type UIState = Record<string, boolean | number>;
+export type UINode = CardNode | CheckboxNode | ProgressNode | SliderNode | NumberNode;
 
 export interface UIBlock {
   id: string;
-  initialState: Record<string, boolean>;
+  initialState: UIState;
   tree: UINode;
 }
 
