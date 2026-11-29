@@ -34,8 +34,7 @@ export function validateFields(
     }
   }
 
-  // 展示节点不执行表单校验。
-  // Checkbox 的“必须勾选”规则还未接入，后续会在这里补充。
+  // 只校验 Input 和 Select，其他节点不执行表单校验。
   visit(tree);
   return errors;
 }

@@ -1,52 +1,85 @@
-import { useState } from 'react'
-import type { FormEvent } from 'react'
-import { readChatStream } from '../../features/chat/readChatStream'
-import type { ChatPart } from '../../features/chat/readChatStream'
+import { useRef, useState } from 'react';
+import type { FormEvent } from 'react';
+import { readChatStream } from '../../features/chat/readChatStream';
+import type { ChatPart } from '../../features/chat/readChatStream';
 import { UIBlockView } from '../../features/generative-ui/UIBlockView';
-import './chat-page.css'
+import './chat-page.css';
+
+interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  parts: ChatPart[];
+}
 
 export function ChatPage() {
-  const [draft, setDraft] = useState('')
-  const [parts, setParts] = useState<ChatPart[]>([])
-  const [isStreaming, setIsStreaming] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const canSend = !isStreaming && draft.trim() !== ''
+  const [draft, setDraft] = useState('');
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [isStreaming, setIsStreaming] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // 同步锁住本次请求，避免状态尚未重新渲染时重复提交。
+  const sending = useRef(false);
+  const canSend = !isStreaming && draft.trim() !== '';
 
-  function handlePart(part: ChatPart) {
-    setParts((previous) => {
-      const last = previous.at(-1)
+  async function sendMessage(text: string) {
+    if (sending.current || text.trim() === '') {
+      return;
+    }
 
-      // 相邻文字合并成一段，卡片后面的文字另起一段。
-      if (part.kind === 'text' && last?.kind === 'text') {
-        return [
-          ...previous.slice(0, -1),
-          { kind: 'text', text: last.text + part.text },
-        ]
-      }
+    sending.current = true;
+    setIsStreaming(true);
+    setError(null);
 
-      return [...previous, part]
-    })
-  }
+    const userId = crypto.randomUUID();
+    const assistantId = crypto.randomUUID();
+    // 追加一轮消息，旧消息及其 UIBlockView 保持原有身份和状态。
+    setMessages((previous) => [
+      ...previous,
+      { id: userId, role: 'user', parts: [{ kind: 'text', text }] },
+      { id: assistantId, role: 'assistant', parts: [] },
+    ]);
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!canSend) return
+    function handlePart(part: ChatPart) {
+      setMessages((previous) => previous.map((message) => {
+        // 事件只追加到本次请求对应的助手消息。
+        if (message.id !== assistantId) {
+          return message;
+        }
 
-    const message = draft
-    setDraft('')
-    // 每次提交重新组装当前回复。
-    setParts([])
-    setError(null)
-    setIsStreaming(true)
+        const last = message.parts.at(-1);
+        if (part.kind === 'text' && last?.kind === 'text') {
+          return {
+            ...message,
+            parts: [
+              ...message.parts.slice(0, -1),
+              { kind: 'text', text: last.text + part.text },
+            ],
+          };
+        }
+
+        return { ...message, parts: [...message.parts, part] };
+      }));
+    }
 
     try {
-      await readChatStream(message, handlePart)
+      await readChatStream(text, handlePart);
     } catch (error: unknown) {
-      // 失败时保留已收到的内容，并显示错误。
-      setError(error instanceof Error ? error.message : '聊天请求失败')
+      // 失败时保留历史、原表单和已经收到的内容，不自动重试。
+      setError(error instanceof Error ? error.message : '聊天请求失败');
     } finally {
-      setIsStreaming(false)
+      sending.current = false;
+      setIsStreaming(false);
     }
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!canSend) {
+      return;
+    }
+
+    const text = draft;
+    setDraft('');
+    void sendMessage(text);
   }
 
   return (
@@ -56,20 +89,36 @@ export function ChatPage() {
       </header>
 
       <main className="chat-workspace">
-        <section className="chat-replies" aria-label="回复">
-          {parts.length === 0 && !isStreaming && !error && (
+        <section className="chat-replies" aria-label="聊天消息">
+          {messages.length === 0 && (
             <p className="chat-empty">回复会显示在这里。</p>
           )}
-          <article aria-label="助手回复">
-            {parts.map((part, index) =>
-              part.kind === 'text' ? (
-                <p key={`text-${index}`}>{part.text}</p>
-              ) : (
-                <UIBlockView key={`ui-${part.id}`} block={part.block} />
-              ),
-            )}
-          </article>
-          {error && <p role="alert">{error}</p>}
+          {messages.map((message) => (
+            <article
+              key={message.id}
+              className={`chat-message chat-message-${message.role}`}
+              aria-label={message.role === 'user' ? '你的消息' : '助手回复'}
+            >
+              <div className="chat-message-role">
+                {message.role === 'user' ? '你' : '助手'}
+              </div>
+              {message.parts.map((part, index) => (
+                part.kind === 'text' ? (
+                  <p className="chat-message-text" key={`text-${index}`}>
+                    {part.text}
+                  </p>
+                ) : (
+                  <UIBlockView
+                    key={`ui-${part.id}`}
+                    block={part.block}
+                    isStreaming={isStreaming}
+                    onSendMessage={sendMessage}
+                  />
+                )
+              ))}
+            </article>
+          ))}
+          {error && <p className="chat-error" role="alert">{error}</p>}
         </section>
 
         <form className="chat-composer" onSubmit={handleSubmit}>
@@ -88,5 +137,5 @@ export function ChatPage() {
         </form>
       </main>
     </div>
-  )
+  );
 }

@@ -6,7 +6,11 @@ interface CheckboxProps {
   onCheckedChange: (checked: boolean) => void;
 }
 
-export function Checkbox({ label, checked, onCheckedChange }: CheckboxProps) {
+export function Checkbox({ 
+  label,
+  checked,
+  onCheckedChange,
+}: CheckboxProps) {
   return (
     <label className={styles.option}>
       <input
