@@ -3,17 +3,26 @@ import { Checkbox } from './components/Checkbox/Checkbox';
 import { Progress } from './components/Progress/Progress';
 import { Slider } from './components/Slider/Slider';
 import { NumberDisplay } from './components/Number/Number';
+import { Input } from './components/Input/Input';
 import { evaluateExpression } from './utils/evaluateExpression';
+import { validateInput } from './utils/validateInput';
 import type { UIState } from './types/ui-block';
 import type { UINode } from './types/ui-node';
 
 interface UINodeRendererProps {
   node: UINode;
+  // 只记录字段是否已进入错误展示状态，不记录字段是否合法。
+  touched: Record<string, boolean>;
   state: UIState;
-  onStateChange: (key: string, value: boolean | number) => void;
+  onStateChange: (key: string, value: string | boolean | number) => void;
 }
 
-export function UINodeRenderer({ node, state, onStateChange }: UINodeRendererProps) {
+export function UINodeRenderer({ 
+  node, 
+  state, 
+  touched,
+  onStateChange,
+}: UINodeRendererProps) {
   // 组件映射、状态绑定和递归集中在这里，新增类型时增加对应分支。
   switch (node.type) {
     case 'card':
@@ -24,6 +33,7 @@ export function UINodeRenderer({ node, state, onStateChange }: UINodeRendererPro
               key={child.id}
               node={child}
               state={state}
+              touched={touched}
               onStateChange={onStateChange}
             />
           ))}
@@ -62,6 +72,24 @@ export function UINodeRenderer({ node, state, onStateChange }: UINodeRendererPro
           onValueChange={(value) => onStateChange(node.bind, value)}
         />
       );
+    }
+
+    case 'input': {
+      const value = state[node.bind] as string;
+
+      // 校验结果随当前值计算，不单独保存。
+      // 未操作过的字段先隐藏错误，后续点击提交时也会将关联字段标记为可展示。
+      const error = touched[node.bind]
+        ? validateInput(node, value)
+        : undefined;
+      return (
+        <Input 
+          label={node.label}
+          value={value}
+          error={error}
+          onValueChange={(value) => onStateChange(node.bind, value)}
+        />
+      )
     }
   }
 }

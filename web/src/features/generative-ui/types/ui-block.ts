@@ -1,6 +1,6 @@
 import type { UINode } from './ui-node';
 
-export type UIState = Record<string, boolean | number>;
+export type UIState = Record<string, boolean | number | string>;
 
 export interface UIBlock {
   id: string;
