@@ -4,6 +4,8 @@ import type { ProgressNode } from './nodes/progress';
 import type { NumberNode } from './nodes/number';
 import type { SliderNode } from './nodes/slider';
 import type { InputNode } from './nodes/input';
+import type { SelectNode } from './nodes/select';
+import type { ButtonNode } from './nodes/button';
 
 export type UINode = 
   | CardNode 
@@ -11,4 +13,6 @@ export type UINode =
   | ProgressNode
   | NumberNode
   | SliderNode
-  | InputNode;
+  | InputNode
+  | SelectNode
+  | ButtonNode;

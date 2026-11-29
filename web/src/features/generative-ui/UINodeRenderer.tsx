@@ -4,24 +4,32 @@ import { Progress } from './components/Progress/Progress';
 import { Slider } from './components/Slider/Slider';
 import { NumberDisplay } from './components/Number/Number';
 import { Input } from './components/Input/Input';
+import { Select } from './components/Select/Select';
+import { Button } from './components/Button/Button';
+import type { ButtonNode } from './types/nodes/button';
 import { evaluateExpression } from './utils/evaluateExpression';
-import { validateInput } from './utils/validateInput';
 import type { UIState } from './types/ui-block';
 import type { UINode } from './types/ui-node';
 
 interface UINodeRendererProps {
   node: UINode;
   // 只记录字段是否已进入错误展示状态，不记录字段是否合法。
+  errors: Record<string, string | undefined>;
   touched: Record<string, boolean>;
   state: UIState;
   onStateChange: (key: string, value: string | boolean | number) => void;
+  isStreaming: boolean;
+  onSubmit: (button: ButtonNode) => void;
 }
 
 export function UINodeRenderer({ 
   node, 
-  state, 
+  state,
+  errors,
   touched,
   onStateChange,
+  isStreaming,
+  onSubmit,
 }: UINodeRendererProps) {
   // 组件映射、状态绑定和递归集中在这里，新增类型时增加对应分支。
   switch (node.type) {
@@ -33,7 +41,10 @@ export function UINodeRenderer({
               key={child.id}
               node={child}
               state={state}
+              isStreaming={isStreaming}
+              onSubmit={onSubmit}
               touched={touched}
+              errors={errors}
               onStateChange={onStateChange}
             />
           ))}
@@ -79,15 +90,39 @@ export function UINodeRenderer({
 
       // 校验结果随当前值计算，不单独保存。
       // 未操作过的字段先隐藏错误，后续点击提交时也会将关联字段标记为可展示。
-      const error = touched[node.bind]
-        ? validateInput(node, value)
-        : undefined;
+      // 这里只决定展示时机，不再执行校验。
+      const error = touched[node.bind] ? errors[node.bind] : undefined;
       return (
         <Input 
           label={node.label}
           value={value}
           error={error}
           onValueChange={(value) => onStateChange(node.bind, value)}
+        />
+      )
+    }
+
+    case 'select': {
+      const value = state[node.bind] as string;
+      const error = touched[node.bind] ? errors[node.bind] : undefined;
+
+      return (
+        <Select
+          label={node.label}
+          options={node.options}
+          value={value}
+          error={error}
+          onValueChange={(value) => onStateChange(node.bind, value)}
+        />
+      )
+    }
+
+    case 'button': {
+      return (
+        <Button
+          label={node.label}
+          disabled={isStreaming}
+          onClick={() => onSubmit(node)}
         />
       )
     }
