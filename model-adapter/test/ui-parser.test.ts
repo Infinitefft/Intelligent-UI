@@ -54,7 +54,7 @@ test('无效或未闭合 UI 产生警告，正文仍保留', () => {
 test('UI Schema、重复 ID 和大小边界', () => {
   for (const invalid of [
     { ...block, tree: { ...block.tree, type: 'unknown' } },
-    { ...block, initialState: { plan: 'false' } },
+    { ...block, initialState: { plan: null } },
     { ...block, tree: { id: 'box', type: 'checkbox', label: '测试', bind: 'missing' } },
     { ...block, tree: { ...block.tree, children: [block.tree.children[0], block.tree.children[0]] } },
     { ...block, tree: { ...block.tree, label: 'x'.repeat(65536) } },

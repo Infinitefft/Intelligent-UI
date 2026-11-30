@@ -26,17 +26,20 @@ func ValidateBlock(block Block) error {
 		}
 
 		// 类型 switch 检查 any 中实际保存的类型。
-		// 不允许字符串、null、数组或对象进入交互状态。
+		// 交互状态允许布尔值、字符串和有限数字。
 		switch value := value.(type) {
 		case bool:
 			// 布尔状态供复选框和 countChecked 使用。
+		case string:
+			// Input 和 Select 使用字符串状态。
+			// 空字符串也是合法初始值，代表尚未填写或选择。
 		case float64:
 			// JSON 数字解码到 any 后是 float64。
 			if math.IsNaN(value) || math.IsInf(value, 0) {
 				return fmt.Errorf("state number must be finite: %q", key)
 			}
 		default:
-			return fmt.Errorf("state must be boolean or number: %q", key)
+			return fmt.Errorf("state must be boolean, string or number: %q", key)
 		}
 	}
 
@@ -77,6 +80,82 @@ func validateUINode(
 			}
 		}
 		
+	case "input":
+		// 这里只检查字段声明及绑定类型，不要求用户已经填写初始值。
+		if _, ok := state[node.Bind].(string); !ok {
+			return fmt.Errorf("input must bind to string state: %q", node.Bind)
+		}
+
+		if node.MinLength != nil && *node.MinLength < 0 {
+			return fmt.Errorf("input minLength must not be negative")
+		}
+		if node.MaxLength != nil && *node.MaxLength < 0 {
+			return fmt.Errorf("input maxLength must not be negative")
+		}
+		if node.MinLength != nil && node.MaxLength != nil && *node.MinLength > *node.MaxLength {
+			return fmt.Errorf("input minLength must not exceed maxLength")
+		}
+
+	case "select":
+		value, ok := state[node.Bind].(string)
+		if !ok {
+			return fmt.Errorf("select must bind to string state: %q", node.Bind)
+		}
+		if len(node.Options) == 0 {
+			return fmt.Errorf("select options must not be empty")
+		}
+
+		values := make(map[string]struct{})
+		for _, option := range node.Options {
+			// 空字符串留给前端的“请选择”，真实选项使用非空值。
+			if strings.TrimSpace(option.Label) == "" || strings.TrimSpace(option.Value) == "" {
+				return fmt.Errorf("select option label and value must not be empty")
+			}
+			if _, exists := values[option.Value]; exists {
+				return fmt.Errorf("duplicate select option value: %q", option.Value)
+			}
+			values[option.Value] = struct{}{}
+		}
+
+		// 必填字段也允许尚未选择；非空初始值必须对应一个真实选项。
+		if value != "" {
+			if _, exists := values[value]; !exists {
+				return fmt.Errorf("select initial value must match an option: %q", node.Bind)
+			}
+		}
+
+	case "button":
+		if len(node.Keys) == 0 {
+			return fmt.Errorf("button keys must not be empty")
+		}
+		keys := make(map[string]struct{})
+		for _, key := range node.Keys {
+			if _, exists := state[key]; !exists {
+				return fmt.Errorf("button key must reference state: %q", key)
+			}
+			if _, exists := keys[key]; exists {
+				return fmt.Errorf("duplicate button key: %q", key)
+			}
+			keys[key] = struct{}{}
+		}
+
+		if strings.TrimSpace(node.PromptTemplate) == "" {
+			return fmt.Errorf("button promptTemplate must not be empty")
+		}
+		// 与前端 buildPrompt 使用相同的分隔方式，只检查原始模板。
+		// 此时不替换变量，实际值由点击时的浏览器状态决定。
+		parts := strings.Split(node.PromptTemplate, "{{")
+		for _, part := range parts[1:] {
+			// Cut 在第一个结束标记处分开，并用 found 表示是否找到。
+			key, _, found := strings.Cut(part, "}}")
+			if !found {
+				return fmt.Errorf("button placeholder is missing closing marker")
+			}
+			if _, exists := keys[key]; !exists {
+				return fmt.Errorf("button placeholder must reference declared key: %q", key)
+			}
+		}
+
 	case "checkbox":
 		// 复选框的 bind 必须引用布尔状态。
 		if _, ok := state[node.Bind].(bool); !ok {

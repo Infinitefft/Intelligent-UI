@@ -13,8 +13,28 @@ type Node struct {
 	Min  *float64 `json:"min,omitempty"`
 	Max  *float64 `json:"max,omitempty"`
 	Step *float64 `json:"step,omitempty"`
+		// Input 和 Select 可以声明必填；Checkbox 不使用这个字段。
+	// 未提供时为 false，omitempty 会在重新编码时省略 false。
+	Required bool `json:"required,omitempty"`
+
+	// Input 的长度约束。指针用于区分“未设置”和“明确设置为 0”。
+	MinLength *int `json:"minLength,omitempty"`
+	MaxLength *int `json:"maxLength,omitempty"`
+
+	// Select 的选项列表；选中的 value 保存在 initialState 对应的 bind 中。
+	Options []SelectOption `json:"options,omitempty"`
+
+	// Button 收集的状态键，以及将这些值组织成下一条消息的模板。
+	// 例如 keys: ["name"]，promptTemplate: "请给 {{name}} 制定学习计划"。
+	Keys           []string `json:"keys,omitempty"`
+	PromptTemplate string   `json:"promptTemplate,omitempty"`
 	ValueFrom json.RawMessage `json:"valueFrom,omitempty"`
 	// card 即使没有子节点也输出 children: []，与前端协议保持一致。
 	Children *[]Node `json:"children,omitempty"`
 }
 
+type SelectOption struct {
+	// Label 是用户看到的文字，Value 是选择后写入状态的值。
+	Label string `json:"label"`
+	Value string `json:"value"`
+}

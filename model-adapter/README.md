@@ -1,6 +1,8 @@
 # 模型适配服务
 
-Node.js + TypeScript + Fastify。一次请求调用一次 OpenAI 兼容 Chat Completions API，将模型文本流转换为 HTTP + NDJSON 项目事件。当前验证由 card、checkbox 和 progress 组合的 UI 树。
+Node.js + TypeScript + Fastify。一次请求调用一次 OpenAI 兼容 Chat Completions API，将模型文本流转换为 HTTP + NDJSON 项目事件。支持待办、滑块计算，以及由 Input、Select 和 Button 等节点组合的表单。
+
+原型阶段所有请求共享进程内的一份消息数组，每次调用附带之前成功完成的问答。保存的助手原文包含 UI 描述，便于理解下一轮表单提交。失败或取消的一轮不写入历史；不区分用户、不持久化、不裁剪上下文，重启服务清空历史。
 
 ## 启动
 
@@ -54,7 +56,7 @@ Windows PowerShell 5 如果中文请求被管道编码替换，先执行 `$Outpu
 
 `src/app.ts` 将事件编码为 NDJSON，并处理下游断开、模型超时和慢速读取。Go 后续通过 HTTP 读取这些事件，继续承担对浏览器发布 UI 前的校验和 SSE 转换。
 
-当前 Go 仍使用固定事件源。此步骤先验证真实模型能否生成清单，再接 Go 的上游客户端。
+Go 已读取此服务的 NDJSON，并在校验 UI 块后转为浏览器 SSE。表单按钮由浏览器收集字段、替换消息模板后，通过原有聊天接口发起下一轮请求。
 
 ## 检查
 

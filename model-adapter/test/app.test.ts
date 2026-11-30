@@ -31,7 +31,7 @@ test('模拟真实模型 SSE 协议，验证转换、失败、超时和独立请
     assert.equal(payload.stream, true);
     assert.equal(payload.model, 'test-model');
     calls += 1;
-    const question = payload.messages[1].content;
+    const question = payload.messages.at(-1).content;
     if (question === 'fail') {
       response.writeHead(401).end('{"error":{"message":"private error body"}}');
       return;

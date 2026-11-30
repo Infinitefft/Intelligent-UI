@@ -42,6 +42,38 @@ export interface ConstantExpression {
   value: number;
 }
 
+export interface InputNode {
+  id: string;
+  type: 'input';
+  label: string;
+  bind: string;
+  required?: boolean;
+  minLength?: number;
+  maxLength?: number;
+}
+
+export interface SelectOption {
+  label: string;
+  value: string;
+}
+
+export interface SelectNode {
+  id: string;
+  type: 'select';
+  label: string;
+  bind: string;
+  required?: boolean;
+  options: SelectOption[];
+}
+
+export interface ButtonNode {
+  id: string;
+  type: 'button';
+  label: string;
+  keys: string[];
+  promptTemplate: string;
+}
+
 export interface VariableExpression {
   type: 'variable';
   key: string;
@@ -55,8 +87,8 @@ export interface OperatorExpression {
 }
 
 export type MathExpression = ConstantExpression | VariableExpression | OperatorExpression;
-export type UIState = Record<string, boolean | number>;
-export type UINode = CardNode | CheckboxNode | ProgressNode | SliderNode | NumberNode;
+export type UIState = Record<string, boolean | number | string>;
+export type UINode = CardNode | CheckboxNode | ProgressNode | SliderNode | NumberNode | InputNode | SelectNode | ButtonNode;
 
 export interface UIBlock {
   id: string;

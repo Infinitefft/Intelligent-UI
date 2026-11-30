@@ -22,8 +22,8 @@ export function parseUiBlock(json: string): UIBlock {
   const entries = Object.entries(value.initialState);
   if (entries.length > 200) throw new Error('UI 块最多包含 200 个状态键');
   const initialState: UIState = Object.fromEntries(entries.map(([key, stateValue]) => {
-    if (!isText(key) || (typeof stateValue !== 'boolean' && !isFiniteNumber(stateValue))) {
-      throw new Error('initialState 的键必须非空，值必须是布尔值或有限数字');
+    if (!isText(key) || (typeof stateValue !== 'boolean' && typeof stateValue !== 'string' && !isFiniteNumber(stateValue))) {
+      throw new Error('initialState 的键必须非空，值必须是字符串、布尔值或有限数字');
     }
     return [key, stateValue] as const;
   }));
@@ -44,6 +44,73 @@ export function parseUiBlock(json: string): UIBlock {
         if (!Array.isArray(input.children)) throw new Error('card.children 必须是数组');
         const children = input.children.map((child: unknown) => parseNode(child, depth + 1));
         return { id, type: 'card', label, children };
+      }
+
+      case 'input':
+      case 'select': {
+        const { bind, required } = input;
+        if (!isText(bind) || !Object.hasOwn(initialState, bind) || typeof initialState[bind] !== 'string') {
+          throw new Error(`${input.type}.bind 必须引用字符串状态`);
+        }
+        if (required !== undefined && typeof required !== 'boolean') {
+          throw new Error('required 必须是布尔值');
+        }
+        if (input.type === 'input') {
+          const { minLength, maxLength } = input;
+          for (const length of [minLength, maxLength]) {
+            if (length !== undefined && (typeof length !== 'number' || !Number.isSafeInteger(length) || length < 0)) {
+              throw new Error('Input 长度限制必须是非负安全整数');
+            }
+          }
+          if (typeof minLength === 'number' && typeof maxLength === 'number' && minLength > maxLength) {
+            throw new Error('minLength 不能超过 maxLength');
+          }
+          return {
+            id, type: 'input', label, bind, required,
+            minLength: minLength as number | undefined,
+            maxLength: maxLength as number | undefined,
+          };
+        }
+        if (!Array.isArray(input.options) || input.options.length === 0) {
+          throw new Error('Select 必须提供非空选项数组');
+        }
+        const values = new Set<string>();
+        const options = input.options.map((option: unknown) => {
+          if (!isObject(option) || !isText(option.label) || !isText(option.value)) {
+            throw new Error('Select 选项 label 和 value 必须非空');
+          }
+          if (values.has(option.value)) throw new Error('Select 选项 value 不能重复');
+          values.add(option.value);
+          return { label: option.label, value: option.value };
+        });
+        // 空字符串代表未选择，必填规则由用户提交时的前端校验执行。
+        if (initialState[bind] !== '' && !values.has(initialState[bind] as string)) {
+          throw new Error('Select 非空初始值必须匹配一个选项');
+        }
+        return { id, type: 'select', label, bind, required, options };
+      }
+
+      case 'button': {
+        if (!Array.isArray(input.keys) || input.keys.length === 0) {
+          throw new Error('Button keys 必须是非空数组');
+        }
+        const seen = new Set<string>();
+        const keys = input.keys.map((key: unknown) => {
+          if (!isText(key) || !Object.hasOwn(initialState, key)) {
+            throw new Error('Button key 必须引用当前块状态');
+          }
+          if (seen.has(key)) throw new Error('Button keys 不能重复');
+          seen.add(key);
+          return key;
+        });
+        if (!isText(input.promptTemplate)) throw new Error('Button promptTemplate 必须非空');
+        // 与浏览器 buildPrompt 一致，只解析模板本身，不执行代码。
+        for (const part of input.promptTemplate.split('{{').slice(1)) {
+          const end = part.indexOf('}}');
+          if (end === -1) throw new Error('Button 占位符缺少结束标记');
+          if (!seen.has(part.slice(0, end))) throw new Error('Button 占位符必须引用已声明的 key');
+        }
+        return { id, type: 'button', label, keys, promptTemplate: input.promptTemplate };
       }
 
       case 'checkbox':
@@ -134,7 +201,7 @@ export function parseUiBlock(json: string): UIBlock {
       }
 
       default:
-        throw new Error('当前只允许 card、checkbox、progress、slider 和 number 节点');
+        throw new Error('不支持的 UI 节点类型');
     }
   }
 
