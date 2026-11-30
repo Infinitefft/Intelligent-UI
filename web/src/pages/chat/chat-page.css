@@ -35,7 +35,7 @@ body { margin: 0; }
   padding: 1.5rem 0;
 }
 
-.chat-replies { min-height: 12rem; }
+.chat-replies { min-height: 12rem; min-width: 0; }
 .chat-empty { color: #737373; }
 
 .chat-message {

@@ -79,6 +79,24 @@ export interface VariableExpression {
   key: string;
 }
 
+export interface ImageItem {
+  url: string;
+  label: string;
+  alt: string;
+}
+
+export interface ImageNode extends ImageItem {
+  id: string;
+  type: 'image';
+}
+
+export interface ImageGalleryNode {
+  id: string;
+  type: 'imageGallery';
+  label: string;
+  images: ImageItem[];
+}
+
 export interface OperatorExpression {
   type: 'operator';
   operator: '+' | '-' | '*' | '/';
@@ -88,7 +106,7 @@ export interface OperatorExpression {
 
 export type MathExpression = ConstantExpression | VariableExpression | OperatorExpression;
 export type UIState = Record<string, boolean | number | string>;
-export type UINode = CardNode | CheckboxNode | ProgressNode | SliderNode | NumberNode | InputNode | SelectNode | ButtonNode;
+export type UINode = CardNode | CheckboxNode | ProgressNode | SliderNode | NumberNode | InputNode | SelectNode | ButtonNode | ImageNode | ImageGalleryNode;
 
 export interface UIBlock {
   id: string;

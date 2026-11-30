@@ -69,6 +69,21 @@ func validateUINode(
 	ids[node.ID] = struct{}{}
 
 	switch node.Type {
+	case "image":
+		if err := validateImageItem(ImageItem{URL: node.URL, Label: node.Label, Alt: node.Alt}); err != nil {
+			return err
+		}
+
+	case "imageGallery":
+		if len(node.Images) == 0 || len(node.Images) > 200 {
+			return fmt.Errorf("imageGallery must contain 1 to 200 images")
+		}
+		for _, image := range node.Images {
+			if err := validateImageItem(image); err != nil {
+				return err
+			}
+		}
+
 	case "card":
 		if node.Children == nil {
 			return fmt.Errorf("card children are required")

@@ -1,6 +1,8 @@
 # 模型适配服务
 
-Node.js + TypeScript + Fastify。一次请求调用一次 OpenAI 兼容 Chat Completions API，将模型文本流转换为 HTTP + NDJSON 项目事件。支持待办、滑块计算，以及由 Input、Select 和 Button 等节点组合的表单。
+Node.js + TypeScript + Fastify。一次请求调用一次 OpenAI 兼容 Chat Completions API，将模型文本流转换为 HTTP + NDJSON 项目事件。支持待办、滑块计算、表单、单张大图和横向图库。
+
+图片使用 `image`（`url`、`label`、`alt`）或 `imageGallery`（`label`、`images` 图片数据数组）。前端固定样式，无需 `size` 或业务状态。URL 支持 HTTP(S) 和站内根路径；模型没有用户提供的地址时，可选择 `web/public/images` 中的三张本地黑白示意插画。Go 和适配服务只检查地址，不代理下载图片。
 
 原型阶段所有请求共享进程内的一份消息数组，每次调用附带之前成功完成的问答。保存的助手原文包含 UI 描述，便于理解下一轮表单提交。失败或取消的一轮不写入历史；不区分用户、不持久化、不裁剪上下文，重启服务清空历史。
 

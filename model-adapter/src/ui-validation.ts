@@ -1,4 +1,4 @@
-import type { MathExpression, UIBlock, UINode, UIState } from './types.js';
+import type { ImageItem, MathExpression, UIBlock, UINode, UIState } from './types.js';
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -40,6 +40,16 @@ export function parseUiBlock(json: string): UIBlock {
     const { id, label } = input;
 
     switch (input.type) {
+      case 'image':
+        return { ...parseImageItem(input), id, type: 'image' };
+
+      case 'imageGallery': {
+        if (!Array.isArray(input.images) || input.images.length === 0 || input.images.length > 200) {
+          throw new Error('imageGallery 必须包含 1 到 200 张图片');
+        }
+        return { id, type: 'imageGallery', label, images: input.images.map(parseImageItem) };
+      }
+
       case 'card': {
         if (!Array.isArray(input.children)) throw new Error('card.children 必须是数组');
         const children = input.children.map((child: unknown) => parseNode(child, depth + 1));
@@ -206,4 +216,22 @@ export function parseUiBlock(json: string): UIBlock {
   }
 
   return { id: value.id, initialState, tree: parseNode(value.tree, 1) };
+}
+
+function parseImageItem(input: unknown): ImageItem {
+  if (!isObject(input) || !isText(input.label) || !isText(input.alt) || !isText(input.url)) {
+    throw new Error('图片必须提供非空 url、label 和 alt');
+  }
+  const url = input.url;
+  if (url.trim() !== url || url.includes('\\') || [...url].some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) {
+    throw new Error('图片 URL 格式不合法');
+  }
+  if (url.startsWith('/') && !url.startsWith('//')) {
+    return { url, label: input.label, alt: input.alt };
+  }
+  const parsed = new URL(url);
+  if ((!url.startsWith('http://') && !url.startsWith('https://')) || !parsed.hostname || parsed.username || parsed.password) {
+    throw new Error('图片 URL 必须使用 HTTP(S) 或站内根路径');
+  }
+  return { url, label: input.label, alt: input.alt };
 }

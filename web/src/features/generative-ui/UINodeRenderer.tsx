@@ -6,6 +6,8 @@ import { NumberDisplay } from './components/Number/Number';
 import { Input } from './components/Input/Input';
 import { Select } from './components/Select/Select';
 import { Button } from './components/Button/Button';
+import { Image } from './components/Image/Image';
+import { ImageGallery } from './components/ImageGallery/ImageGallery';
 import type { ButtonNode } from './types/nodes/button';
 import { evaluateExpression } from './utils/evaluateExpression';
 import type { UIState } from './types/ui-block';
@@ -33,6 +35,12 @@ export function UINodeRenderer({
 }: UINodeRendererProps) {
   // 组件映射、状态绑定和递归集中在这里，新增类型时增加对应分支。
   switch (node.type) {
+    case 'image':
+      return <Image url={node.url} label={node.label} alt={node.alt} />;
+
+    case 'imageGallery':
+      return <ImageGallery label={node.label} images={node.images} />;
+
     case 'card':
       return (
         <Card label={node.label}>

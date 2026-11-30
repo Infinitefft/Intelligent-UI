@@ -6,6 +6,8 @@ import type { SliderNode } from './nodes/slider';
 import type { InputNode } from './nodes/input';
 import type { SelectNode } from './nodes/select';
 import type { ButtonNode } from './nodes/button';
+import type { ImageNode } from './nodes/image';
+import type { ImageGalleryNode } from './nodes/image-gallery';
 
 export type UINode = 
   | CardNode 
@@ -15,4 +17,6 @@ export type UINode =
   | SliderNode
   | InputNode
   | SelectNode
-  | ButtonNode;
+  | ButtonNode
+  | ImageNode
+  | ImageGalleryNode;
