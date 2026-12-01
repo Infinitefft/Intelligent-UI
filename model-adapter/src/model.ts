@@ -1,7 +1,6 @@
 import OpenAI from 'openai';
 import { systemPrompt } from './prompt.js';
-import { UiParser } from './ui-parser.js';
-import type { ModelConfig, ModelEvent } from './types.js';
+import type { AdapterEvent, ModelConfig } from './types.js';
 
 // 原型阶段所有请求共享同一份历史，服务重启后清空。
 const messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [];
@@ -10,7 +9,7 @@ export async function* generateEvents(
   message: string,
   config: ModelConfig,
   signal: AbortSignal,
-): AsyncGenerator<ModelEvent> {
+): AsyncGenerator<AdapterEvent> {
   const client = new OpenAI({
     apiKey: config.apiKey,
     baseURL: config.baseURL,
@@ -29,7 +28,6 @@ export async function* generateEvents(
     stream: true,
   }, { signal });
 
-  const parser = new UiParser();
   let finished = false;
   let answer = '';
   try {
@@ -39,8 +37,8 @@ export async function* generateEvents(
       if (choice.delta.content) {
         // 保存原始回答（包含 UI 描述），下一轮模型才能理解之前的表单。
         answer += choice.delta.content;
-        // 模型文本在这里被拆成正文增量和完整 UI 块。
-        yield* parser.push(choice.delta.content);
+        // 不识别 UI 标记、不等待换行。正文和 UI 原文统一交给 Go 解析。
+        yield { type: 'model.delta', text: choice.delta.content };
       }
       if (choice.finish_reason) {
         if (choice.finish_reason !== 'stop') {
@@ -50,7 +48,6 @@ export async function* generateEvents(
       }
     }
     if (!finished) throw new Error('模型连接在正常结束标记之前关闭');
-    yield* parser.finish();
     signal.throwIfAborted();
     // 只记录完整成功的一轮，取消或失败的半截回答不进入历史。
     messages.push({ role: 'user', content: message }, { role: 'assistant', content: answer });

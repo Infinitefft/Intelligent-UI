@@ -127,3 +127,9 @@ export interface ModelConfig {
   model: string;
   timeoutMs: number;
 }
+
+// Node → Go 的传输事件。text 是模型原文，可能包含半条 UI 记录。
+export type AdapterEvent =
+  | { type: 'model.delta'; text: string }
+  | { type: 'done' }
+  | { type: 'error'; message: string };

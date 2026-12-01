@@ -55,6 +55,14 @@ test('拦截非法表单字段、选项、状态引用和消息模板', () => {
 });
 
 test('两轮模型请求携带原始表单历史，失败一轮不写入历史', async () => {
+  const { children, ...root } = block.tree;
+  const rawAnswer = [
+    '请填写。', ':::ui',
+    JSON.stringify({ id: block.id, initialState: block.initialState }),
+    JSON.stringify({ ...root, parentId: null }),
+    ...children.map((node) => JSON.stringify({ ...node, parentId: root.id })),
+    ':::endui', '提交后继续。',
+  ].join('\n');
   const requests: { role: string; content: string }[][] = [];
   const upstream = createServer(async (request, response) => {
     let body = '';
@@ -66,7 +74,7 @@ test('两轮模型请求携带原始表单历史，失败一轮不写入历史',
       response.writeHead(500).end('{"error":{"message":"failed"}}');
       return;
     }
-    const text = message === '生成表单' ? answer : '根据你的填写内容生成计划。';
+    const text = message === '生成表单' ? rawAnswer : '根据你的填写内容生成计划。';
     response.writeHead(200, { 'Content-Type': 'text/event-stream' });
     // 模拟两段模型增量，而非一次返回完整结果。
     for (const content of [text.slice(0, 20), text.slice(20)]) {
@@ -81,7 +89,8 @@ test('两轮模型请求携带原始表单历史，失败一轮不写入历史',
   try {
     const first = await app.inject({ method: 'POST', url: '/api/chat', payload: { message: '生成表单' } });
     const events = first.body.trim().split('\n').map((line) => JSON.parse(line));
-    assert.deepEqual(events.find((event) => event.type === 'ui.block'), { type: 'ui.block', block });
+    assert.deepEqual(events.map((event) => event.type), ['model.delta', 'model.delta', 'done']);
+    assert.equal(events.slice(0, -1).map((event) => event.text).join(''), rawAnswer);
     assert.equal(events.at(-1).type, 'done');
     const failed = await app.inject({ method: 'POST', url: '/api/chat', payload: { message: 'fail' } });
     assert.equal(JSON.parse(failed.body).type, 'error');
@@ -91,7 +100,7 @@ test('两轮模型请求携带原始表单历史，失败一轮不写入历史',
     assert.deepEqual(requests[2], [
       ...requests[0].slice(0, -1),
       { role: 'user', content: '生成表单' },
-      { role: 'assistant', content: answer },
+      { role: 'assistant', content: rawAnswer },
       { role: 'user', content: submitted },
     ]);
   } finally {

@@ -1,10 +1,12 @@
 # 模型适配服务
 
-Node.js + TypeScript + Fastify。一次请求调用一次 OpenAI 兼容 Chat Completions API，将模型文本流转换为 HTTP + NDJSON 项目事件。支持待办、滑块计算、表单、单张大图和横向图库。
+Node.js + TypeScript + Fastify。一次请求调用一次 OpenAI 兼容 Chat Completions API，将模型原始文本增量封装为 HTTP + NDJSON 事件，交给 Go 解析项目 UI 协议。
 
-图片使用 `image`（`url`、`label`、`alt`）或 `imageGallery`（`label`、`images` 图片数据数组）。前端固定样式，无需 `size` 或业务状态。URL 支持 HTTP(S) 和站内根路径；模型没有用户提供的地址时，可选择 `web/public/images` 中的三张本地黑白示意插画。Go 和适配服务只检查地址，不代理下载图片。
+提示词包含待办、滑块、表单和图片节点。图片 URL 使用 HTTP(S) 或站内根路径；没有用户提供的地址时可选择 `web/public/images` 中的三张本地示意插画。Node 不下载图片，也不校验模型生成的 UI。
 
 原型阶段所有请求共享进程内的一份消息数组，每次调用附带之前成功完成的问答。保存的助手原文包含 UI 描述，便于理解下一轮表单提交。失败或取消的一轮不写入历史；不区分用户、不持久化、不裁剪上下文，重启服务清空历史。
+
+节点生成阶段已将 Node 调整为原文转发。Go 的新解析器和 React 增量构建仍需接入，现有 Go 链路暂不兼容 `model.delta`。Node 的共享历史暂时保留，应用上下文管理将在后续步骤迁移到 Go。
 
 ## 启动
 
@@ -34,15 +36,15 @@ Windows PowerShell 5 如果中文请求被管道编码替换，先执行 `$Outpu
 响应是 `application/x-ndjson`，每行一个 JSON 对象，事件以 `type` 区分。
 
 ```json
-{"type":"text.delta","text":"下面是学习清单。\n"}
-{"type":"ui.block","block":{"id":"study","initialState":{"read":false},"tree":{"id":"study-card","type":"card","label":"学习清单","children":[{"id":"read-checkbox","type":"checkbox","label":"阅读教程","bind":"read"},{"id":"study-progress","type":"progress","label":"完成进度","max":1,"valueFrom":{"fn":"countChecked","args":["read"]}}]}}}
-{"type":"text.delta","text":"可以逐项勾选。"}
+{"type":"model.delta","text":"下面是学习清单。\n:::"}
+{"type":"model.delta","text":"ui\n{\"id\":\"study\",\"initialState\":{\"read\":false}}\n"}
+{"type":"model.delta","text":"{\"id\":\"read-checkbox\",\"parentId\":null,\"type\":\"checkbox\",\"label\":\"阅读教程\",\"bind\":\"read\"}\n:::endui\n可以勾选。"}
 {"type":"done"}
 ```
 
-文字可能拆成多条 `text.delta`。UI 块包含 `id`、`initialState` 和 `tree`，与当前 React 渲染器的协议一致。每个树节点有块内唯一的 `id`。模型可以排列节点、嵌套卡片和省略进度条。普通问答允许只有文字和 `done`。
+`model.delta.text` 是模型原文，正文、UI 标记和 JSON 记录都可能跨多个事件，也可能在一个事件内同时出现。外层 NDJSON 每行一个完整传输事件；内层模型协议的换行保存在 text 中，两种边界互相独立。
 
-- `warning` 且 `code` 为 `invalid_ui` 表示模型生成了格式错误、截断或不符合 UI 树契约的内容，跳过该块后继续输出正文。
+- Node 不再发出 `ui.block`、`text.delta` 或 UI 校验警告。UI 格式错误由 Go 处理；`done` 只表示模型正常结束，不代表 UI 内容合法。
 - `error` 表示模型调用失败或超时，是本次流的终止事件，后面没有 `done`。
 - 流开始前，无效输入返回 `400`，缺少 Key 或模型名返回 `503`。
 - 流开始后 HTTP 状态为 `200`，需要继续读取事件判断成功或失败。
@@ -50,15 +52,15 @@ Windows PowerShell 5 如果中文请求被管道编码替换，先执行 `$Outpu
 
 ## 从模型输出到项目事件
 
-`src/prompt.ts` 定义模型输出约定、允许的节点、状态绑定和完整树示例。当前尝试「普通文字 + 独立行的 :::ui / :::endui JSON 块」。提示词引导格式，实际稳定性需要你的模型 API 验证。
+`src/prompt.ts` 定义模型输出约定：正文中穿插独立的 `:::ui` / `:::endui` 行；UI 内第一行是块信息及全部 initialState，后续每行是带 parentId 的完整节点。模型遵守格式的稳定性需要真实 API 验证。
 
-`src/model.ts` 读取模型流的 `delta.content`。`src/ui-parser.ts` 识别完整分隔行，文字随到随发，UI JSON 到齐后由 `src/ui-validation.ts` 校验，再发出 `ui.block`。校验包括允许的组件、节点 ID、布尔状态、绑定键和 countChecked 计算引用。每个块最多 16 层、200 个节点、200 个状态键和 64 KiB 字符。分隔符可以跨模型片段。
+`src/model.ts` 每收到非空 `delta.content` 就发出一个 `model.delta`，不等待换行或 UI 闭合。模型没有正常结束、超时或失败时发 error，不发 done。旧 `ui-parser.ts`、`ui-validation.ts` 及其测试暂保留作迁移参考，已不在请求调用链中。
 
-模型提供的 `initialState` 是块内共享状态的起点。React 的 `UIBlockView` 保存用户修改后的状态，`UINodeRenderer` 解释 `bind` 和 `valueFrom`，具体组件分别显示卡片、复选框和进度。节点 ID 为后续局部更新提供身份，目前只支持完整 UI 块。
+`AdapterEvent` 表示当前 Node → Go 传输事件；旧 `ModelEvent` 类型仅供旧解析器及其测试使用。
 
-`src/app.ts` 将事件编码为 NDJSON，并处理下游断开、模型超时和慢速读取。Go 后续通过 HTTP 读取这些事件，继续承担对浏览器发布 UI 前的校验和 SSE 转换。
+`src/app.ts` 将事件编码为 NDJSON，并处理下游断开、模型超时和慢速读取。Go 通过 HTTP 读取这些事件，承担对浏览器发布 UI 前的校验和 SSE 转换。
 
-Go 已读取此服务的 NDJSON，并在校验 UI 块后转为浏览器 SSE。表单按钮由浏览器收集字段、替换消息模板后，通过原有聊天接口发起下一轮请求。
+迁移完成后，Go 将模型原文解析为正文和完整节点，再校验并通过 SSE 发布。浏览器协议的迁移与这里的原文转发是后续独立步骤。
 
 ## 检查
 

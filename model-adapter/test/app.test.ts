@@ -3,8 +3,9 @@ import { createServer } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
 import { buildApp } from '../src/app.js';
-import type { ModelEvent } from '../src/types.js';
-import { block } from './ui-fixture.js';
+import type { AdapterEvent } from '../src/types.js';
+
+const uiTail = 'ui\n{"id":"study","initialState":{"read":false}}\n{"id":"card","parentId":null,"type":"card","label":"学习"}\n{"id":"read","parentId":"card","type":"checkbox","label":"阅读","bind":"read"}\n:::endui\n';
 
 test('未配置凭据仍可健康检查，请求输入在调用模型前校验', async () => {
   const app = buildApp({ baseURL: 'http://127.0.0.1', apiKey: '', model: '', timeoutMs: 1000 });
@@ -19,7 +20,39 @@ test('未配置凭据仍可健康检查，请求输入在调用模型前校验',
   }
 });
 
-test('模拟真实模型 SSE 协议，验证转换、失败、超时和独立请求取消', async () => {
+test('UI 原文不在 Node 校验，模型截断或异常结束不发送 done', async () => {
+  const raw = '前文\n:::ui\n{"id":"unfinished"';
+  const upstream = createServer(async (request, response) => {
+    let body = '';
+    for await (const chunk of request) body += chunk;
+    const message = JSON.parse(body).messages.at(-1).content;
+    response.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    response.write(`data: ${JSON.stringify({ choices: [{ delta: { content: raw }, finish_reason: null }] })}\n\n`);
+    if (message !== 'disconnected') {
+      response.write(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: message === 'limited' ? 'length' : 'stop' }] })}\n\n`);
+    }
+    response.end('data: [DONE]\n\n');
+  });
+  await new Promise<void>((resolve) => upstream.listen(0, '127.0.0.1', resolve));
+  const address = upstream.address();
+  assert.ok(address && typeof address === 'object');
+  const app = buildApp({ baseURL: `http://127.0.0.1:${address.port}/v1`, apiKey: 'test', model: 'test', timeoutMs: 3000 });
+  try {
+    for (const message of ['invalid-ui', 'limited', 'disconnected']) {
+      const response = await app.inject({ method: 'POST', url: '/api/chat', payload: { message } });
+      const events: AdapterEvent[] = response.body.trim().split('\n').map((line) => JSON.parse(line));
+      assert.deepEqual(events[0], { type: 'model.delta', text: raw });
+      assert.equal(events.length, 2);
+      assert.equal(events[1].type, message === 'invalid-ui' ? 'done' : 'error');
+    }
+  } finally {
+    await app.close();
+    upstream.closeAllConnections();
+    await new Promise<void>((resolve, reject) => upstream.close((error) => error ? reject(error) : resolve()));
+  }
+});
+
+test('模型原文立即转发，保留分片边界、失败、超时和独立请求取消', async () => {
   let calls = 0;
   let closed = 0;
   let releaseContinuation: () => void = () => {};
@@ -44,10 +77,10 @@ test('模拟真实模型 SSE 协议，验证转换、失败、超时和独立请
     send('前文\n');
     if (question === 'wait') return;
     send(':::');
-    send(`ui\n${JSON.stringify(block)}\n:::endui\n`);
-    // 测试端收到完整 UI 后才允许模型继续输出，验证适配器没有等整轮完成。
+    // 分隔符只到了一半就等待下游确认，验证没有缓存到行结束。
     await continuation;
     if (response.destroyed) return;
+    send(uiTail);
     send('后文');
     response.end(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`);
   });
@@ -78,7 +111,7 @@ test('模拟真实模型 SSE 协议，验证转换、失败、超时和独立请
     assert.match(response.headers.get('content-type')!, /application\/x-ndjson/);
     const output = response.body!.pipeThrough(new TextDecoderStream()).getReader();
     let received = '';
-    while (!received.includes('"type":"ui.block"')) {
+    while (received.trim().split('\n').length < 2) {
       const { value, done } = await output.read();
       assert.equal(done, false);
       received += value;
@@ -91,9 +124,14 @@ test('模拟真实模型 SSE 协议，验证转换、失败、超时和独立请
       received += value;
     }
     output.releaseLock();
-    const events: ModelEvent[] = received.trim().split('\n').map((line) => JSON.parse(line));
-    assert.deepEqual(events.map((event) => event.type), ['text.delta', 'ui.block', 'text.delta', 'done']);
-    assert.deepEqual(events[1], { type: 'ui.block', block });
+    const events: AdapterEvent[] = received.trim().split('\n').map((line) => JSON.parse(line));
+    assert.deepEqual(events, [
+      { type: 'model.delta', text: '前文\n' },
+      { type: 'model.delta', text: ':::' },
+      { type: 'model.delta', text: uiTail },
+      { type: 'model.delta', text: '后文' },
+      { type: 'done' },
+    ]);
 
     const failed = await post(appURL, 'fail');
     const failure = await failed.text();
