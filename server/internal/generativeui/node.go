@@ -37,6 +37,13 @@ type Node struct {
 	Images []ImageItem `json:"images,omitempty"`
 }
 
+type FlatNode struct {
+	// 匿名嵌入直接写类型名，后面没有逗号。
+	Node
+
+	ParentID *string `json:"parentId"`
+}
+
 type ImageItem struct {
 	URL string `json:"url"`
 	Label string `json:"label"`
