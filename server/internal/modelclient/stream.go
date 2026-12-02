@@ -11,13 +11,11 @@ import (
 	"time"
 )
 
-// Event 对应 Fastify 返回的一行 JSON。
-// UI 块先保留原始 JSON，之后由聊天模块解析和校验。
+// Event 对应 Fastify 返回的一条 NDJSON 传输事件。
+// Text 保存模型原文，正文与 UI 的区分由 Service 调用 Parser 完成。
 type Event struct {
-	Type string `json:"type"`
-	Text string `json:"text"`
-	Block json.RawMessage `json:"block"`
-	Code string `json:"code"`
+	Type    string `json:"type"`
+	Text    string `json:"text"`
 	Message string `json:"message"`
 }
 
