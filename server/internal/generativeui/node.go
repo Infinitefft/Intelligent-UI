@@ -29,8 +29,6 @@ type Node struct {
 	Keys           []string `json:"keys,omitempty"`
 	PromptTemplate string   `json:"promptTemplate,omitempty"`
 	ValueFrom json.RawMessage `json:"valueFrom,omitempty"`
-	// card 即使没有子节点也输出 children: []，与前端协议保持一致。
-	Children *[]Node `json:"children,omitempty"`
 	// 单张大图使用 URL/Alt，横向图库使用 Images；不保存业务状态。
 	URL string `json:"url,omitempty"`
 	Alt string `json:"alt,omitempty"`

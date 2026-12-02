@@ -8,18 +8,6 @@ import (
 )
 
 func ValidateBlock(block Block) error {
-	if err := ValidateBlockInfo(BlockInfo{
-		ID:           block.ID,
-		InitialState: block.InitialState,
-	}); err != nil {
-		return err
-	}
-
-	ids := make(map[string]struct{})
-	return validateUINode(block.Tree, block.InitialState, ids, 1)
-}
-
-func ValidateBlockInfo(block BlockInfo) error {
 	if strings.TrimSpace(block.ID) == "" {
 		return fmt.Errorf("UI block id is required")
 	}
@@ -56,42 +44,6 @@ func ValidateBlockInfo(block BlockInfo) error {
 	}
 
 	
-	return nil
-}
-
-func validateUINode(
-	node Node,
-	state map[string]any,
-	ids map[string]struct{},
-	depth int,
-) error {
-	if depth > 16 || len(ids) >= 200 {
-		return fmt.Errorf("UI tree exceeds depth or node limit")
-	}
-
-	if _, exists := ids[node.ID]; exists {
-		return fmt.Errorf("duplicate node id: %q", node.ID)
-	}
-
-	// 当前节点的组件规则通过后，再检查它的子树。
-	if err := validateNodeProperties(node, state); err != nil {
-		return err
-	}
-
-	ids[node.ID] = struct{}{}
-	
-	if node.Type == "card" {
-		if node.Children == nil {
-			return fmt.Errorf("card children are required")
-		}
-		
-		for _, child := range *node.Children {
-			if err := validateUINode(child, state, ids, depth+1); err != nil {
-				return err
-			}
-		}
-	}
-
 	return nil
 }
 
@@ -284,4 +236,59 @@ func validateNodeProperties(node Node, state map[string]any) error {
 	}
 
 	return nil
+}
+
+func ValidateFlatNode(
+	node FlatNode,
+	state map[string]any,
+	nodes map[string]FlatNode,
+) error {
+	// nodes 是当前块已通过校验的节点，key 是节点自己的 ID。
+	if len(nodes) >= 200 {
+		return fmt.Errorf("UI node limit exceeded")
+	}
+
+	// 新节点不能覆盖已经接收的节点。
+	if _, exists := nodes[node.ID]; exists {
+		return fmt.Errorf("duplicate node id: %q", node.ID)
+	}
+
+	if node.ParentID == nil {
+		// 根节点必须是第一个节点，一个块不能出现第二个根节点。
+		if len(nodes) != 0 {
+			return fmt.Errorf("UI block must have exactly one root")
+		}
+	} else {
+		// 根据当前节点的 parentId，查找已经保存的父节点。
+		parent, exists := nodes[*node.ParentID]
+		if !exists {
+			return fmt.Errorf("parent node must appear first: %q", *node.ParentID)
+		}
+
+		// 只有 Card 可以承载子节点。
+		if parent.Type != "card" {
+			return fmt.Errorf("parent node must be a card: %q", *node.ParentID)
+		}
+
+		// 当前节点先计为一层，每向上找到一个祖先再加一层。
+		// 只沿父节点链检查，不遍历其他兄弟节点或整张卡片。
+		depth := 1
+		for {
+			depth++
+			if depth > 16 {
+				return fmt.Errorf("UI tree exceeds depth limit")
+			}
+
+			if parent.ParentID == nil {
+				break
+			}
+
+			// 集合里只有已通过校验的节点，因此祖先关系已经检查过。
+			parent = nodes[*parent.ParentID]
+		}
+	}
+
+	// 最后检查当前组件的属性，复用已有的各个 case。
+	// node.Node 取出 FlatNode 中嵌入的 Node。
+	return validateNodeProperties(node.Node, state)
 }
