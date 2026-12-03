@@ -1,12 +1,29 @@
 import type { UIBlock } from '../generative-ui/types/ui-block';
+import type { FlatNode } from '../generative-ui/types/ui-node';
 
 export type ChatPart =
   | { kind: 'text'; text: string }
   | { kind: 'ui'; id: string; block: UIBlock }
 
+// type 保存 SSE 的 event 名称，方便聊天页按事件种类处理。
+// done 继续由接流函数正常返回，error 继续通过抛错结束请求。
+export type ChatStreamEvent =
+  | { type: 'text.delta'; text: string }
+  // Pick 只取块 ID 和初始状态；此时还没有节点组成的树。
+  | { type: 'ui.start'; block: Pick<UIBlock, 'id' | 'initialState'> }
+  | { type: 'ui.node'; blockId: string; node: FlatNode }
+  | { type: 'ui.end'; blockId: string }
+  | {
+      type: 'warning';
+      code: 'invalid_ui';
+      message: string;
+      // 块信息本身无效时，Go 发出的 warning 可能没有 blockId。
+      blockId?: string;
+    };
+
 export async function readChatStream(
   message: string,
-  onPart: (part: ChatPart) => void,
+  onEvent: (part: ChatStreamEvent) => void,
 ): Promise<void> {
   const response = await fetch('/api/chat', {
     method: "POST",
@@ -64,14 +81,46 @@ export async function readChatStream(
 
         if (event === 'text.delta') {
           const payload = JSON.parse(dataLines.join('\n')) as { text: string }
-          onPart({ kind: 'text', text: payload.text })
+          onEvent({ type: 'text.delta', text: payload.text })
         }
 
-        if (event === 'ui.block') {
+        if (event === 'ui.start') {
           const payload = JSON.parse(dataLines.join('\n')) as {
-            block: UIBlock
-          }
-          onPart({ kind: 'ui', id: payload.block.id, block: payload.block })
+            // 开始事件只有块信息，树由后续节点逐步组成。
+            block: Pick<UIBlock, 'id' | 'initialState'>;
+          };
+          onEvent({ type: 'ui.start', block: payload.block });
+        }
+
+        if (event === 'ui.node') {
+          const payload = JSON.parse(dataLines.join('\n')) as {
+            // blockId 定位消息中的 UI 块；node.parentId 定位块内父节点。
+            blockId: string;
+            node: FlatNode;
+          };
+          onEvent({
+            type: 'ui.node',
+            blockId: payload.blockId,
+            node: payload.node,
+          });
+        }
+
+        if (event === 'ui.end') {
+          const payload = JSON.parse(dataLines.join('\n')) as {
+            blockId: string;
+          };
+          // 只通知这个块结束，继续读取后面的正文或其他 UI 块。
+          onEvent({ type: 'ui.end', blockId: payload.blockId });
+        }
+
+        if (event === 'warning') {
+          const payload = JSON.parse(dataLines.join('\n')) as {
+            code: 'invalid_ui';
+            message: string;
+            blockId?: string;
+          };
+          // warning 不终止整条回复，交给聊天页处理提示。
+          onEvent({ type: 'warning', ...payload });
         }
       }
     }

@@ -20,3 +20,10 @@ export type UINode =
   | ButtonNode
   | ImageNode
   | ImageGalleryNode;
+
+export type FlatNode = (
+  | Omit<CardNode, "children">
+  | Exclude<UINode, CardNode>
+) & {
+  parentId: string | null;
+}

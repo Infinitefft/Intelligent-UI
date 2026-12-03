@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { readChatStream } from '../../features/chat/readChatStream';
-import type { ChatPart } from '../../features/chat/readChatStream';
+import type { ChatPart, ChatStreamEvent  } from '../../features/chat/readChatStream';
 import { UIBlockView } from '../../features/generative-ui/UIBlockView';
+import { appendNode } from '../../features/generative-ui/utils/appendNode';
 import './chat-page.css';
 
 interface ChatMessage {
@@ -38,30 +39,88 @@ export function ChatPage() {
       { id: assistantId, role: 'assistant', parts: [] },
     ]);
 
-    function handlePart(part: ChatPart) {
-      setMessages((previous) => previous.map((message) => {
-        // 事件只追加到本次请求对应的助手消息。
+    function handleEvent(event: ChatStreamEvent) {
+      if (event.type === 'warning') {
+        // 展示提示，但继续接收这条回复。
+        setError(event.message);
+        return;
+      }
+
+      if (event.type === 'ui.end') {
+        // 当前块停止接收节点，保留已有树和交互状态。
+        // 这里只结束本次事件回调，readChatStream 仍继续读取后续事件。
+        return;
+      }
+
+      setMessages((previous) => previous.map((message): ChatMessage => {
+        // 事件仍然只更新本次请求对应的助手消息。
         if (message.id !== assistantId) {
           return message;
         }
 
-        const last = message.parts.at(-1);
-        if (part.kind === 'text' && last?.kind === 'text') {
+        if (event.type === 'text.delta') {
+          const last = message.parts.at(-1);
+
+          if (last?.kind === 'text') {
+            return {
+              ...message,
+              parts: [
+                ...message.parts.slice(0, -1),
+                { kind: 'text', text: last.text + event.text },
+              ],
+            };
+          }
+
+          return {
+            ...message,
+            parts: [...message.parts, { kind: 'text', text: event.text }],
+          };
+        }
+
+        if (event.type === 'ui.start') {
           return {
             ...message,
             parts: [
-              ...message.parts.slice(0, -1),
-              { kind: 'text', text: last.text + part.text },
+              ...message.parts,
+              {
+                kind: 'ui',
+                id: event.block.id,
+                block: {
+                  ...event.block,
+                  // 先确定这个块在消息中的位置，节点随后加入。
+                  tree: null,
+                },
+              },
             ],
           };
         }
 
-        return { ...message, parts: [...message.parts, part] };
+        if (event.type === 'ui.node') {
+          return {
+            ...message,
+            parts: message.parts.map((part) => {
+              // 当前助手消息可能包含多个 UI 块，按 blockId 找到归属。
+              if (part.kind !== 'ui' || part.id !== event.blockId) {
+                return part;
+              }
+
+              return {
+                ...part,
+                block: {
+                  ...part.block,
+                  tree: appendNode(part.block.tree, event.node),
+                },
+              };
+            }),
+          };
+        }
+
+        return message;
       }));
     }
 
     try {
-      await readChatStream(text, handlePart);
+      await readChatStream(text, handleEvent);
     } catch (error: unknown) {
       // 失败时保留历史、原表单和已经收到的内容，不自动重试。
       setError(error instanceof Error ? error.message : '聊天请求失败');

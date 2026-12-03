@@ -21,7 +21,8 @@ export function UIBlockView({
   // 与业务状态一样，每个 UI 块独立保存一份操作记录。
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   // 根据当前规则和状态计算错误，字段展示与按钮提交共用这份结果。
-  const errors = validateFields(block.tree, state);
+  const errors: Record<string, string | undefined> =
+    block.tree === null ? {} : validateFields(block.tree, state);
   // 只保存模板生成失败的信息，字段错误仍由 validateFields 计算。
   const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -66,6 +67,12 @@ export function UIBlockView({
     // 请求和请求错误由聊天页管理。
     // 此处只交出生成好的消息，不清空当前 UI 块的状态。
     onSendMessage(message);
+  }
+
+  // 返回 null 只是不输出 DOM，组件实例和上面建立的状态仍然保留。
+  // 这个判断放在所有 Hooks 之后，保证每次渲染执行相同顺序的 Hooks。
+  if (block.tree === null) {
+    return null;
   }
 
   return (
