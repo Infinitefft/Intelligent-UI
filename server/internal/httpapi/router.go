@@ -5,6 +5,7 @@ import (
 
 	"github.com/Infinitefft/Intelligent-UI/server/internal/chat"
 	"github.com/Infinitefft/Intelligent-UI/server/internal/health"
+	"github.com/Infinitefft/Intelligent-UI/server/internal/im"
 )
 
 func NewRouter() *gin.Engine {
@@ -15,6 +16,7 @@ func NewRouter() *gin.Engine {
 
 	api := router.Group("/api")
 	chat.RegisterRoutes(api)
+	im.RegisterRoutes(api)
 
 	return router
 }
