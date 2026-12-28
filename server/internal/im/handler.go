@@ -1,11 +1,13 @@
 package im
 
 import (
+	"context"
 	"log"
-	"github.com/gorilla/websocket"
-	"github.com/gin-gonic/gin"
-	"time"
 	"sync"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/gorilla/websocket"
 )
 
 type Message struct {
@@ -23,16 +25,27 @@ func handleIM(c *gin.Context) {
 		return
 	}
 
-	defer conn.Close()
 	
 	log.Println("WebSocket 连接成功")
 
 	ch := make(chan Message, 10)
 	var wg sync.WaitGroup
 	wg.Add(2)
+	ctx, cancel := context.WithCancel(context.Background())
+
+	ticker := time.NewTicker(30 * time.Second)
+	defer ticker.Stop()
+
+	conn.SetReadDeadline(time.Now().Add(60 * time.Second))
+
+	conn.SetPongHandler(func(data string) error {
+		return conn.SetReadDeadline(time.Now().Add(60 * time.Second))
+	})
 
 	go func() {
 		defer wg.Done()
+		defer cancel()
+		defer conn.Close()
 
 		for {
 			messageType, data, err:= conn.ReadMessage()
@@ -52,10 +65,23 @@ func handleIM(c *gin.Context) {
 
 			wg.Add(1)
 			go func(message Message) {
-				defer wg.Done()
-				time.Sleep(3 * time.Second)
-				log.Println(message.Content)
-				ch <- message
+				defer wg.Done() 
+
+				select {
+				case <-time.After(3 * time.Second):
+					log.Println(message.Content)
+
+				case <-ctx.Done():
+					return
+				}
+
+				// 业务完成后，等待发送结果，期间仍然允许取消
+				select {
+				case ch <- message:
+
+				case <-ctx.Done():
+					return
+				}
 			}(Message{
 				Type: messageType,
 				Content: string(data),
@@ -67,13 +93,31 @@ func handleIM(c *gin.Context) {
 
 	go func() {
 		defer wg.Done()
+		defer cancel()
+		defer conn.Close()
 
 		for {
-			message := <-ch
-			err := conn.WriteMessage(message.Type, []byte(message.Content))
-			if err != nil {
-				log.Println("发送消息失败", err)
-				break
+			select {
+			case <-ctx.Done():
+				return
+
+			case message := <-ch:
+				err := conn.WriteMessage(message.Type, []byte(message.Content))
+				if err != nil {
+					log.Println("发送消息失败", err)
+					return
+				}
+			case <-ticker.C:
+				err := conn.WriteControl(
+					websocket.PingMessage,
+					nil,
+					time.Now().Add(5*time.Second),
+				)
+
+				if err != nil {
+					log.Println("心跳写入出错:", err)
+					return
+				}
 			}
 		}
 	}()
