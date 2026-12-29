@@ -19,6 +19,7 @@ type Connection struct {
 	send chan Message
 	wg sync.WaitGroup
 	cancel context.CancelFunc
+	closeOnce sync.Once
 }
 
 func NewConnection(conn *websocket.Conn) *Connection {
@@ -40,11 +41,18 @@ func (c *Connection) Run() {
 	c.wg.Wait()
 }
 
+func (c *Connection) Close() {
+	c.closeOnce.Do(func() {
+		c.cancel()
+		c.conn.Close()
+	})
+}
+
 func (c *Connection) readLoop(ctx context.Context) {
 	defer c.wg.Done()
-	defer c.cancel()
-	defer c.conn.Close()
-
+	defer c.Close()
+	
+	c.conn.SetReadLimit(64 * 1024)
 	if err := c.conn.SetReadDeadline(time.Now().Add(60 * time.Second)); err != nil {
     log.Println("设置读取截止时间失败:", err)
     return
@@ -93,8 +101,7 @@ func (c *Connection) readLoop(ctx context.Context) {
 
 func (c *Connection) writeLoop(ctx context.Context) {
 	defer c.wg.Done()
-	defer c.cancel()
-	defer c.conn.Close()
+	defer c.Close()
 	
 	ticker := time.NewTicker(30 * time.Second)
 	defer ticker.Stop()
@@ -117,7 +124,13 @@ func (c *Connection) writeLoop(ctx context.Context) {
 			}
 
 		case message := <-c.send:
-			err := c.conn.WriteMessage(message.Type, []byte(message.Content))
+			err := c.conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
+			if err != nil {
+				log.Println("设置心跳写入截至时间失败", err)
+				return
+			}
+
+			err = c.conn.WriteMessage(message.Type, []byte(message.Content))
 
 			if err != nil {
 				log.Println("发送消息出错", err)
