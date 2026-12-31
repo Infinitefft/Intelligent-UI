@@ -6,41 +6,33 @@ export type WebSocketStatus =
   | "failed"
   | "disconnected";
 
-export interface WebSocketTransportState {
+export interface transportState {
   status: WebSocketStatus;
   reconnectCount: number;
 }
 
-export interface WebSocketTransportCallbacks<T> {
-  onMessage: (data: T) => void;
-  onStatusChange: (state: WebSocketTransportState) => void;
+export interface transportCallbacks {
+  onMessage: (data: string) => void;
+  onStatusChange: (state: transportState) => void;
 }
 
-export interface WebSocketTransport {
-  connect(): Promise<void>;
-  disconnect(): void;
-  send(data: string): void;
-  getState(): Readonly<WebSocketTransportState>;
-}
-
-
-export class WebsocketTransport<T> implements WebSocketTransport {
+export class transport {
   private readonly url: string;
   private readonly maxReconnectCount: number;
-  private readonly callback: WebSocketTransportCallbacks<T>;
+  private readonly callback: transportCallbacks;
 
   public websocket: WebSocket | null = null;
   private version: number = 0;
   private connectPromise: Promise<void> | null = null;
   private manuallyClosed: boolean = false;
-  private state: WebSocketTransportState = {
+  private state: transportState = {
     status: "idle",
     reconnectCount: 0,
   };
 
   constructor(
     url: string,
-    callback: WebSocketTransportCallbacks<T>,
+    callback: transportCallbacks,
     maxReconnectCount: number = 5,
   ) {
     this.url = url;
@@ -78,11 +70,14 @@ export class WebsocketTransport<T> implements WebSocketTransport {
         resolve();
       }
       
-      ws.onmessage = (event: MessageEvent) => {
+      ws.onmessage = (event: MessageEvent<unknown>) => {
         if (v !== this.version) return;
-        
+        if (typeof event.data !== "string") {
+          console.warn("忽略非文本 WebSocket 消息");
+          return;
+        }
+
         this.callback.onMessage(event.data);
-        console.log(event.data);
       };
       
       ws.onerror = (event: Event) => {
@@ -139,7 +134,7 @@ export class WebsocketTransport<T> implements WebSocketTransport {
     return new Promise((resolve) => setTimeout(resolve, delayTime));
   }
 
-  #updateState(patch: Partial<WebSocketTransportState>): void {
+  #updateState(patch: Partial<transportState>): void {
     this.state = {
       ...this.state,
       ...patch,
@@ -197,10 +192,10 @@ export class WebsocketTransport<T> implements WebSocketTransport {
       throw new Error("WebSocket 未连接");
     }
 
-    this.websocket.send(JSON.stringify(data));
+    this.websocket.send(data);
   }
 
-  getState(): Readonly<WebSocketTransportState> {
+  getState(): Readonly<transportState> {
     return {
       ...this.state
     }
