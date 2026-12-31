@@ -1,4 +1,4 @@
-type WebSocketStatus =
+export type WebSocketStatus =
   | "idle"
   | "connecting"
   | "connected"
@@ -6,41 +6,41 @@ type WebSocketStatus =
   | "failed"
   | "disconnected";
 
-interface TransportState {
+export interface WebSocketTransportState {
   status: WebSocketStatus;
   reconnectCount: number;
 }
 
-interface TransportCallbacks<T> {
+export interface WebSocketTransportCallbacks<T> {
   onMessage: (data: T) => void;
-  onStatusChange: (state: TransportState) => void;
+  onStatusChange: (state: WebSocketTransportState) => void;
 }
 
-interface Transport {
+export interface WebSocketTransport {
   connect(): Promise<void>;
   disconnect(): void;
   send(data: string): void;
-  getState(): Readonly<TransportState>;
+  getState(): Readonly<WebSocketTransportState>;
 }
 
 
-export class WebsocketTransport<T> implements Transport {
+export class WebsocketTransport<T> implements WebSocketTransport {
   private readonly url: string;
   private readonly maxReconnectCount: number;
-  private readonly callback: TransportCallbacks<T>;
+  private readonly callback: WebSocketTransportCallbacks<T>;
 
   public websocket: WebSocket | null = null;
   private version: number = 0;
   private connectPromise: Promise<void> | null = null;
   private manuallyClosed: boolean = false;
-  private state: TransportState = {
+  private state: WebSocketTransportState = {
     status: "idle",
     reconnectCount: 0,
   };
 
   constructor(
     url: string,
-    callback: TransportCallbacks<T>,
+    callback: WebSocketTransportCallbacks<T>,
     maxReconnectCount: number = 5,
   ) {
     this.url = url;
@@ -61,10 +61,6 @@ export class WebsocketTransport<T> implements Transport {
       this.manuallyClosed = false;
       const v = ++this.version;
       const ws = new WebSocket(this.url);
-
-      this.#updateState({
-        status: "connecting",
-      });
       
       this.websocket = ws;
 
@@ -113,7 +109,13 @@ export class WebsocketTransport<T> implements Transport {
 
     const promise = this.connectPromise;
 
-    this.connectPromise.catch(() => {
+    if (!isReconnect) {
+      this.#updateState({
+        status: "connecting",
+      });
+    }
+
+    promise.catch(() => {
       if (promise !== this.connectPromise) {
         return;
       }
@@ -127,7 +129,7 @@ export class WebsocketTransport<T> implements Transport {
       }
     })
 
-    return this.connectPromise;
+    return promise;;
   }
   
   #sleep(count: number) {
@@ -137,7 +139,7 @@ export class WebsocketTransport<T> implements Transport {
     return new Promise((resolve) => setTimeout(resolve, delayTime));
   }
 
-  #updateState(patch: Partial<TransportState>): void {
+  #updateState(patch: Partial<WebSocketTransportState>): void {
     this.state = {
       ...this.state,
       ...patch,
@@ -191,10 +193,6 @@ export class WebsocketTransport<T> implements Transport {
   }
 
   send(data: string): void {
-    if (this.websocket === null) {
-      return;
-    }
-
     if (this.websocket?.readyState !== WebSocket.OPEN) {
       throw new Error("WebSocket 未连接");
     }
@@ -202,7 +200,7 @@ export class WebsocketTransport<T> implements Transport {
     this.websocket.send(JSON.stringify(data));
   }
 
-  getState(): Readonly<TransportState> {
+  getState(): Readonly<WebSocketTransportState> {
     return {
       ...this.state
     }
