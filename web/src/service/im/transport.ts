@@ -16,7 +16,7 @@ export interface transportCallbacks {
   onStatusChange: (state: transportState) => void;
 }
 
-export class transport {
+export class Transport {
   private readonly url: string;
   private readonly maxReconnectCount: number;
   private readonly callback: transportCallbacks;
@@ -81,7 +81,6 @@ export class transport {
       };
       
       ws.onerror = (event: Event) => {
-        console.log("连接出错", event);
         reject(event);
       }
 
